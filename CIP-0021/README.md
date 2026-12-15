@@ -49,6 +49,8 @@ See the RFC for details.
 
 Conway introduced optional 258 tags in certain items that are considered sets semantically but encoded as arrays in CBOR. HW wallets will support this optional encoding, but it must be consistent across the transaction: either there are no tags 258 in sets, or there are such tags everywhere (as described in the CDDL specification).
 
+In a transaction with sub-transactions, this rule applies to each body separately: the top-level transaction body and each sub-transaction body make their own choice. The `sub_transactions` field itself must not have the 258 tag (see [Sub-transactions](#sub-transactions)).
+
 ### Transaction body
 
 #### Unsupported entries
@@ -80,6 +82,8 @@ The number of the following transaction elements individually must not exceed `U
   - withdrawals in a `treasury_withdrawals_action`
   - members to remove in an `update_committee` action
   - members to add in an `update_committee` action
+- sub-transactions in transaction body
+- required top-level guards in a sub-transaction body
 - the total number of witnesses
 
 For voting procedures, it is only allowed to include a single voter with a single voting procedure.
@@ -131,7 +135,8 @@ If a transaction contains a pool registration certificate, then it must not cont
 - voting procedures;
 - proposal procedures;
 - treasury value;
-- donation value.
+- donation value;
+- any sub-transaction.
 
 It is allowed to arbitrarily combine other supported certificate types.
 
@@ -167,6 +172,28 @@ Since Dijkstra, `guards` has two possible encodings:
 - an ordered set of credentials: `[[0, addr_keyhash], [1, script_hash], ...]`
 
 Both encodings can have the 258 tag, as described in [Tags in sets](#tags-in-sets). A transaction must use only one of them. Tools must keep the order and the encoding of the guards unchanged.
+
+The top-level transaction body and each sub-transaction body can use a different encoding.
+
+#### Sub-transactions
+
+Since Dijkstra ([CIP-118](https://github.com/cardano-foundation/CIPs/blob/master/CIP-0118/README.md)), a transaction body can contain sub-transactions (`23 : sub_transactions`). HW wallets sign either a top-level transaction body or one sub-transaction body alone. When a HW wallet signs a top-level transaction body, it does not sign its sub-transaction bodies.
+
+The `sub_transactions` field must not have the 258 tag. A transaction must not contain duplicate sub-transactions.
+
+Each sub-transaction body must follow the rules of this CIP for a transaction body, with its own choice of set tags and guards encoding. A sub-transaction body must not contain a pool registration certificate. Tools must not change the bytes of a sub-transaction body, because its signers sign its hash.
+
+The witness set and the auxiliary data of a sub-transaction are included in the top-level transaction body as they are. They must be complete before the top-level transaction body is signed. Each of them must be exactly one CBOR item, and it must not contain floating-point numbers, simple values or indefinite-length text strings.
+
+#### Required top-level guards
+
+A sub-transaction body can contain required top-level guards (`24 : required_top_level_guards`). HW wallets do not support this field in a top-level transaction body.
+
+Since required top-level guards are represented as a map of credentials, they need to be sorted in accordance with the specified canonical CBOR format. A sub-transaction body must not contain duplicate required top-level guards.
+
+Each value is `plutus_data` or `nil`. A `plutus_data` value is included as it is: the canonical CBOR format does not apply to it. It must contain only the CBOR types of `plutus_data`.
+
+HW wallets support at most 31 nested levels of arrays, maps and tags in each required top-level guard value, and in the witness set and the auxiliary data of a sub-transaction.
 
 ## Rationale: How does this CIP achieve its goals?
 
@@ -216,6 +243,12 @@ The maps in a `treasury_withdrawals_action` and an `update_committee` action mus
 
 The specified auxiliary data format was chosen in order to be compatible with other Cardano tools, which mostly use this serialization format.
 
+#### Sub-transactions
+
+A HW wallet rebuilds the top-level transaction body that it signs, but other parties have already signed the hashes of the sub-transaction bodies. Thus a HW wallet can sign a top-level transaction only if it can reproduce each sub-transaction body byte by byte. The Cardano ledger keeps sub-transactions in an ordered map and encodes them without the 258 tag, so tools that follow the ledger produce the same bytes.
+
+A HW wallet copies the witness set, the auxiliary data of a sub-transaction and each required top-level guard value without parsing them in full. It checks only that each of them is exactly one CBOR item. Without this check, a value could change how the rest of the transaction body is read, and the node could read a transaction different from the one shown to the user.
+
 ### Stake key signing vs other keys
 
 A DRep witness can serve for both certificates and votes at the same time. Unlike with stake keys (where combining pool registration with e.g. withdrawals is forbidden), no restriction is imposed on the combination of certificates and votes.
@@ -263,6 +296,7 @@ Missing features:
 - proposal procedures
 - treasury and donation elements of transactions
 - guards in the credentials encoding
+- sub-transactions and required top-level guards
 
 ## Copyright
 
