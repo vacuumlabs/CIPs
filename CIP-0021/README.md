@@ -84,6 +84,9 @@ The number of the following transaction elements individually must not exceed `U
   - members to add in an `update_committee` action
 - sub-transactions in transaction body
 - required top-level guards in a sub-transaction body
+- direct deposits in transaction body
+- account balance intervals in transaction body
+- starting account balance intervals in transaction body
 - the total number of witnesses
 
 For voting procedures, it is only allowed to include a single voter with a single voting procedure.
@@ -136,7 +139,10 @@ If a transaction contains a pool registration certificate, then it must not cont
 - proposal procedures;
 - treasury value;
 - donation value;
-- any sub-transaction.
+- any sub-transaction;
+- any direct deposit;
+- any account balance interval;
+- any starting account balance interval.
 
 It is allowed to arbitrarily combine other supported certificate types.
 
@@ -195,6 +201,14 @@ Each value is `plutus_data` or `nil`. A `plutus_data` value is included as it is
 
 HW wallets support at most 31 nested levels of arrays, maps and tags in each required top-level guard value, and in the witness set and the auxiliary data of a sub-transaction.
 
+#### Direct deposits and account balance intervals
+
+Since Dijkstra ([CIP-159](https://github.com/cardano-foundation/CIPs/blob/master/CIP-0159/README.md)), a transaction body can contain direct deposits (`25 : direct_deposits`), account balance intervals (`26 : account_balance_intervals`) and starting account balance intervals (`27 : starting_account_balance_intervals`). HW wallets support only ADA amounts in these fields. A sub-transaction body must not contain starting account balance intervals.
+
+Since these fields are represented as maps of reward accounts, their entries need to be sorted in accordance with the specified canonical CBOR format. Each field must not contain duplicate reward accounts.
+
+An account balance interval can have any form that the CDDL allows. Tools must keep the form unchanged. For example, `5` and `[5, 6]` accept the same balance, but the transaction hash is different.
+
 ## Rationale: How does this CIP achieve its goals?
 
 ### Canonical CBOR serialization format
@@ -217,6 +231,8 @@ There are, in principle, four options:
 * _Multisig transaction_. Credentials must be script hashes; only [multisig keys](https://github.com/cardano-foundation/CIPs/blob/master/CIP-1854/README.md) are allowed.
 * _Plutus transaction_. The only mode that allows elements related to running Plutus scripts (script data hash etc.). No extra restrictions on transaction elements or their combinations. The drawback is that more is shown to the user (e.g. witnesses are not hidden as in ordinary transactions). Please only use this mode if no other mode is sufficient.
 
+The credentials of direct deposits and account balance intervals do not need a witness, thus they have different rules: a key hash or a script hash is allowed in both ordinary and multisig transactions. A key path is not allowed in multisig transactions.
+
 This brief description does not aim to capture the full complexity of signing modes; always verify that transactions you aim to construct are supported by other tools you will rely on (hardware wallets, software wallets, command-line tools like [`cardano-hw-cli`](https://github.com/vacuumlabs/cardano-hw-cli) etc.).
 
 #### Multiassets
@@ -229,7 +245,7 @@ Combining withdrawals and pool registration certificates isn't allowed because b
 
 #### Withdrawals
 
-Similarly to multiassets, allowing duplicate withdrawals might lead to inconsistencies between what is displayed to the user and how nodes and other tools might interpret the duplicate keys.
+Similarly to multiassets, allowing duplicate withdrawals might lead to inconsistencies between what is displayed to the user and how nodes and other tools might interpret the duplicate keys. The same applies to direct deposits and account balance intervals.
 
 #### Proposal procedures
 
@@ -297,6 +313,7 @@ Missing features:
 - treasury and donation elements of transactions
 - guards in the credentials encoding
 - sub-transactions and required top-level guards
+- direct deposits and account balance intervals
 
 ## Copyright
 
